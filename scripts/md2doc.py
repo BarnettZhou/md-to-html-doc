@@ -276,7 +276,8 @@ CSS = """
 *{margin:0;padding:0;box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",Arial,sans-serif;font-size:15px;line-height:1.8;-webkit-font-smoothing:antialiased}
-.layout{max-width:1160px;margin:0 auto;padding:48px 40px 120px;display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:48px}
+.layout{max-width:1560px;margin:0 auto;padding:48px 32px 120px;display:grid;grid-template-columns:minmax(200px,1fr) minmax(0,920px) minmax(200px,1fr);column-gap:40px}
+main{grid-column:2;min-width:0}
 .badges{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:22px}
 .badge{display:inline-block;padding:4px 14px;border-radius:6px;font-size:13px;line-height:1.6}
 .badge.primary{background:var(--blue);color:#fff;font-weight:600}
@@ -318,13 +319,13 @@ th{background:#f8f9fc;color:var(--ink);font-weight:600;white-space:nowrap}
 tr:last-child td{border-bottom:none}
 td{color:var(--ink-2)}
 td:first-child{white-space:nowrap;color:var(--ink)}
-.toc{position:sticky;top:48px;align-self:start}
+.toc{position:sticky;top:48px;align-self:start;grid-column:3;justify-self:start;width:200px;max-width:100%}
 .toc-title{font-size:14px;color:var(--ink);font-weight:600;margin-bottom:14px}
 .toc a{display:block;padding:7px 0 7px 16px;color:var(--ink-2);text-decoration:none;font-size:14px;border-left:2px solid var(--line);transition:color .15s,border-color .15s}
 .toc a:hover{color:var(--blue)}
 .toc a.active{color:var(--blue);border-left-color:var(--blue);font-weight:600}
 hr{border:none;border-top:1px solid var(--line);margin:18px 0}
-@media (max-width:900px){.layout{grid-template-columns:1fr;padding:32px 20px 80px}.toc{display:none}h1.doc-title{font-size:27px}}
+@media (max-width:1180px){.layout{grid-template-columns:1fr;padding:32px 20px 80px}main{grid-column:auto;justify-self:center;width:100%;max-width:920px}.toc{display:none}h1.doc-title{font-size:27px}}
 """
 
 SCROLLSPY_JS = """
