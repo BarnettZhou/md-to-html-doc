@@ -1,6 +1,6 @@
 ---
 name: md-to-html-doc
-description: 将 Markdown 文档（需求说明、方案设计等中文文档）转换为带排版样式的 HTML 页面，输出 index.html（正文，含编号章节、右侧吸顶目录）和 start.html（入口封面页），支持蓝/浅绿/浅橙/浅紫四种主题色与深浅色模式切换（右下角悬浮按钮，含回到顶部），支持图片、多文档目录互链（.md 链接自动改写、文末自动生成去重引用列表、静态资源按目录结构镜像）。转换由零依赖的 Python 脚本完成。Use when 用户要求把 md/Markdown 文档转成 HTML、生成需求文档网页、导出可浏览的文档页面，或提到「md 转 html」「文档转网页」。
+description: 将 Markdown 文档（需求说明、方案设计等中文文档）转换为带排版样式的 HTML 页面，输出 index.html（正文，含编号章节、右侧吸顶目录）和 start.html（入口封面页），支持蓝/浅绿/浅橙/浅紫四种主题色与深浅色模式切换（右下角悬浮按钮，含回到顶部），左上角全站文档目录（左侧悬浮 sidebar，默认收起，目录结构生成 nav.js，手动排序另存 nav.manual.js 不被覆盖），支持图片、多文档目录互链（.md 链接自动改写、文末自动生成去重引用列表、静态资源按目录结构镜像）。转换由零依赖的 Python 脚本完成。Use when 用户要求把 md/Markdown 文档转成 HTML、生成需求文档网页、导出可浏览的文档页面，或提到「md 转 html」「文档转网页」。
 ---
 
 # md-to-html-doc
@@ -18,7 +18,13 @@ python3 <skill_dir>/scripts/md2doc.py README.md -o output \
 python3 <skill_dir>/scripts/md2doc.py docs/ -o output --theme green
 ```
 
-生成 `output/index.html` 与 `output/start.html`（目录模式下为每篇 md 生成对应 `.html`，根目录存在 `index.md` 时才生成 `start.html`），直接用浏览器打开即可，无外部依赖。
+生成 `output/index.html` 与 `output/start.html`（目录模式下为每篇 md 生成对应 `.html`，根目录存在 `index.md` 时才生成 `start.html`），并生成全站目录数据 `output/nav.js`，直接用浏览器打开即可，无外部依赖。
+
+## 全站文档目录（左侧 sidebar）
+
+- 每页左上角有「文档目录」悬浮按钮，**默认收起**；点击展开左侧悬浮 sidebar（覆盖在正文上，不挤压内容），点遮罩、Esc 或再次点按钮收起。
+- sidebar 内容为所有已生成文档的目录树，来自输出目录的 `nav.js`（脚本按输入文件结构自动生成，**每次转换覆盖**），当前页高亮。
+- **手动排序**：复制 `nav.js` 为 `nav.manual.js` 后调整其中的数组顺序（目录/文档节点可任意移动、改名）。`nav.manual.js` 不会被脚本覆盖；存在时各页会在 `nav.js` 之后加载它，**手动版优先生效**（脚本 stdout 会打印提示）。文件结构变化后重新转换，`nav.js` 会更新为最新结构，可据此把新增文档补进 `nav.manual.js`。
 
 ## 参数
 
@@ -64,8 +70,9 @@ python3 <skill_dir>/scripts/md2doc.py docs/ -o output --theme green
    - `unchanged`：prompt 无变更，已生成内容已自动保留，**不要改动**。
 
    无论哪种情况，替换内容时都必须保留 `<!-- prompt:<hash>:start/end -->` 注释标记和 `<div class="prompt-meta" hidden>`，否则下次重新生成时无法比对与保留。
-3. 生成后必须验证：本地起静态服务（如 `python3 -m http.server <port>`）用内置浏览器打开截图检查，重点看表格、流程框、提示块、prompt 补齐结果、目录高亮、图片是否正常显示、文档间链接与文末引用列表是否可跳转、右下角模式切换与回到顶部按钮（深浅两种模式都看一下）；同时确认脚本 stdout 没有 `warn` 告警；`file://` 无法在内置浏览器打开。
-4. 验证通过后关闭静态服务与浏览器标签页，向用户报告产物路径。
+3. **处理手动排序**：若用户要求调整 sidebar 目录顺序，复制输出目录的 `nav.js` 为 `nav.manual.js` 并直接修改其中的数组顺序（不要改 `nav.js`，它每次转换都会被覆盖）；之后每次转换确认 stdout 有「检测到 nav.manual.js」提示。
+4. 生成后必须验证：本地起静态服务（如 `python3 -m http.server <port>`）用内置浏览器打开截图检查，重点看表格、流程框、提示块、prompt 补齐结果、目录高亮、图片是否正常显示、文档间链接与文末引用列表是否可跳转、左上角文档目录按钮与 sidebar（默认收起、展开后悬浮不挤压正文、当前页高亮、链接可跳转）、右下角模式切换与回到顶部按钮（深浅两种模式都看一下）；同时确认脚本 stdout 没有 `warn` 告警；`file://` 无法在内置浏览器打开。
+5. 验证通过后关闭静态服务与浏览器标签页，向用户报告产物路径。
 
 ## 自定义样式
 

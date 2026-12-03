@@ -20,6 +20,9 @@
     加变更横幅、无配对则输出占位槽；每个块的处理状态打印到 stdout
     （见 SKILL.md 工作流程）；
   - 自动生成右侧吸顶目录（scrollspy）与 start.html 入口页；
+  - 页面左上角提供「文档目录」悬浮按钮，点击展开左侧悬浮 sidebar（默认收起，
+    悬浮显示不挤压正文），列出所有已生成文档；目录数据按文件结构生成
+    nav.js（每次转换覆盖），手动排序另存 nav.manual.js（不覆盖、存在时优先生效）；
   - 支持 blue / green / orange / purple 四种主题色（--theme）与浅色 / 深色
     两种模式（--mode 指定默认模式），页面右下角悬浮按钮可切换深浅模式、
     回到顶部，模式选择通过 localStorage 记忆；
@@ -34,6 +37,7 @@ import argparse
 import datetime
 import hashlib
 import html
+import json
 import os
 import re
 import shutil
@@ -345,6 +349,7 @@ class _RenderCtx:
     cur_dir = Path(".")    # 当前 md 所在目录（根相对）
     cur_file = None        # 当前 md 路径
     single_file = True
+    nav_manual = False     # 输出目录存在 nav.manual.js 时各页追加加载（手动排序优先生效）
     refs = {}              # .md 引用：根相对路径 -> (改写后 url, 源文件路径)，有序去重
     missing = {}           # 原始 url -> 告警原因
     assets = set()         # 单文件模式待复制的本地资源（根相对路径）
@@ -479,6 +484,23 @@ hr{border:none;border-top:1px solid var(--line);margin:18px 0}
 .fab:hover{color:var(--accent);border-color:var(--accent)}
 #toTop{opacity:0;pointer-events:none;transform:translateY(8px)}
 #toTop.show{opacity:1;pointer-events:auto;transform:none}
+.nav-toggle{position:fixed;left:18px;top:18px;z-index:61;width:42px;height:42px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink-2);font-size:17px;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow);transition:color .15s,border-color .15s}
+.nav-toggle:hover{color:var(--accent);border-color:var(--accent)}
+.site-nav-mask{position:fixed;inset:0;background:rgba(15,18,25,.28);opacity:0;pointer-events:none;transition:opacity .25s;z-index:58}
+.site-nav-mask.show{opacity:1;pointer-events:auto}
+.site-nav{position:fixed;left:0;top:0;bottom:0;width:272px;max-width:85vw;background:var(--card);border-right:1px solid var(--line);z-index:59;transform:translateX(-105%);transition:transform .25s ease;display:flex;flex-direction:column}
+.site-nav.open{transform:none;box-shadow:0 0 32px rgba(0,0,0,.14)}
+.site-nav-head{padding:16px 20px 12px 68px;font-size:14px;font-weight:600;color:var(--ink);border-bottom:1px solid var(--line)}
+.site-nav-body{flex:1;overflow-y:auto;padding:10px 12px 24px}
+.site-nav ul{list-style:none;padding-left:0;margin:0}
+.site-nav ul ul{padding-left:14px;margin-left:8px;border-left:1px solid var(--line)}
+.site-nav a{display:block;padding:6px 10px;border-radius:6px;color:var(--ink-2);text-decoration:none;font-size:13.5px;line-height:1.5}
+.site-nav a:hover{background:var(--panel);color:var(--accent)}
+.site-nav a.active{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.nav-dir-name{padding:6px 10px;font-size:12.5px;font-weight:600;color:var(--ink-3);cursor:pointer;user-select:none;letter-spacing:.5px}
+.nav-dir-name::before{content:"▾";display:inline-block;margin-right:6px;font-size:10px;transition:transform .15s}
+.nav-dir.collapsed>.nav-dir-name::before{transform:rotate(-90deg)}
+.nav-dir.collapsed>ul{display:none}
 @media (max-width:1180px){.layout{grid-template-columns:1fr;padding:32px 20px 80px}main{grid-column:auto;justify-self:center;width:100%;max-width:920px}.toc{display:none}h1.doc-title{font-size:27px}}
 """
 
@@ -515,6 +537,104 @@ function onFabScroll(){toTopBtn.classList.toggle('show',window.scrollY>400)}
 document.addEventListener('scroll',onFabScroll,{passive:true});onFabScroll();
 """
 
+# 左上角「文档目录」按钮 + 左侧悬浮 sidebar（默认收起，悬浮不挤压正文）
+NAV_HTML = """
+<button class="nav-toggle" id="navToggle" title="展开 / 收起文档目录" aria-label="展开 / 收起文档目录" aria-expanded="false">&#9776;</button>
+<div class="site-nav-mask" id="navMask"></div>
+<aside class="site-nav" id="siteNav" aria-label="文档目录">
+  <div class="site-nav-head">文档目录</div>
+  <div class="site-nav-body"></div>
+</aside>
+"""
+
+# sidebar 运行时：从 window.MD2DOC_NAV（nav.js / nav.manual.js 提供）构建文档树，
+# 链接基于 window.MD2DOC_BASE（各页注入的 ../ 前缀）解析，file:// 直开可用
+NAV_JS = """
+(function(){
+var nav=window.MD2DOC_NAV||[];
+var base=window.MD2DOC_BASE||'';
+var toggle=document.getElementById('navToggle');
+var aside=document.getElementById('siteNav');
+var mask=document.getElementById('navMask');
+if(!toggle||!aside||!mask)return;
+function setOpen(o){aside.classList.toggle('open',o);mask.classList.toggle('show',o);toggle.setAttribute('aria-expanded',o?'true':'false')}
+toggle.addEventListener('click',function(){setOpen(!aside.classList.contains('open'))});
+mask.addEventListener('click',function(){setOpen(false)});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')setOpen(false)});
+function buildList(items){
+var ul=document.createElement('ul');
+items.forEach(function(it){
+var li=document.createElement('li');
+if(it.type==='dir'){
+li.className='nav-dir';
+var dn=document.createElement('div');
+dn.className='nav-dir-name';dn.textContent=it.name;
+dn.addEventListener('click',function(){li.classList.toggle('collapsed')});
+li.appendChild(dn);
+li.appendChild(buildList(it.children||[]));
+}else{
+var a=document.createElement('a');
+a.href=base+it.path;a.textContent=it.name;a.title=it.path;
+try{if(new URL(a.href,location.href).href===location.href)a.classList.add('active')}catch(e){}
+li.appendChild(a);
+}
+ul.appendChild(li);
+});
+return ul;
+}
+var body=aside.querySelector('.site-nav-body');
+if(body)body.appendChild(buildList(nav));
+})();
+"""
+
+NAV_JS_HEADER = (
+    "// 文档目录数据：由 md2doc.py 依据文件结构自动生成，每次转换都会覆盖本文件。\n"
+    "// 需要手动排序时：复制本文件为 nav.manual.js 并调整顺序；nav.manual.js 不会被覆盖，存在时优先生效。\n"
+)
+
+
+def nav_snippet(base: str, manual: bool) -> str:
+    """注入各页的 sidebar 脚本：base 为到输出根目录的 ../ 前缀。"""
+    tags = f"<script>window.MD2DOC_BASE={json.dumps(base)};</script>\n"
+    tags += f'<script src="{base}nav.js"></script>\n'
+    if manual:
+        tags += f'<script src="{base}nav.manual.js"></script>\n'
+    tags += f"<script>{NAV_JS}</script>"
+    return tags
+
+
+def build_nav_tree(entries):
+    """按文件结构把 {根相对 md 路径: 文档标题} 组织为嵌套目录树（同层按名称排序）。"""
+    root = {"dirs": {}, "docs": []}
+    for rel, title in sorted(entries.items(), key=lambda kv: kv[0].as_posix()):
+        node = root
+        for part in rel.parent.parts:
+            node = node["dirs"].setdefault(part, {"dirs": {}, "docs": []})
+        node["docs"].append({
+            "type": "doc",
+            "name": title,
+            "path": rel.with_suffix(".html").as_posix(),
+        })
+
+    def flatten(node):
+        items = [
+            {"type": "dir", "name": name, "children": flatten(child)}
+            for name, child in node["dirs"].items()
+        ]
+        items.extend(node["docs"])
+        items.sort(key=lambda it: it["name"].lower())
+        return items
+
+    return flatten(root)
+
+
+def write_nav_js(out_dir: Path, tree):
+    text = NAV_JS_HEADER + "window.MD2DOC_NAV = " + json.dumps(
+        tree, ensure_ascii=False, indent=2
+    ) + ";\n"
+    (out_dir / "nav.js").write_text(text, encoding="utf-8")
+    print(f"OK: {out_dir / 'nav.js'}")
+
 START_CSS_EXTRA = """
 body{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:40px 20px}
 .entry{max-width:720px;width:100%}
@@ -532,7 +652,7 @@ def badges_html(label, version, audience):
     return '<div class="badges">' + "".join(out) + "</div>"
 
 
-def build_index(title, intro_blocks, sections, args):
+def build_index(title, intro_blocks, sections, args, nav_base="", nav_manual=False):
     toc_parts = []
     for i, (t, _) in enumerate(sections):
         cls = ' class="active"' if i == 0 else ""
@@ -558,6 +678,7 @@ def build_index(title, intro_blocks, sections, args):
 <script>{EARLY_MODE_JS}</script>
 </head>
 <body>
+{NAV_HTML}
 <div class="layout">
   <main>
     {badges_html(args.label, args.version, args.audience)}
@@ -569,13 +690,14 @@ def build_index(title, intro_blocks, sections, args):
   <nav class="toc"><div class="toc-title">目录</div>{toc}</nav>
 </div>
 {FAB_HTML}
+{nav_snippet(nav_base, nav_manual)}
 <script>{SCROLLSPY_JS}{WIDGET_JS}</script>
 </body>
 </html>
 """
 
 
-def build_start(title, intro_text, sections, args):
+def build_start(title, intro_text, sections, args, nav_base="", nav_manual=False):
     overview = "".join(f"<li>{html.escape(t)}</li>" for t, _ in sections)
     meta = [f"<span>更新日期：{html.escape(args.date)}</span>"]
     if args.related:
@@ -590,6 +712,7 @@ def build_start(title, intro_text, sections, args):
 <script>{EARLY_MODE_JS}</script>
 </head>
 <body>
+{NAV_HTML}
 <div class="entry">
   {badges_html(args.label, args.version, args.audience)}
   <h1 class="doc-title">{html.escape(title)}</h1>
@@ -599,6 +722,7 @@ def build_start(title, intro_text, sections, args):
   <a class="btn" href="./index.html">进入文档 →</a>
 </div>
 {FAB_HTML}
+{nav_snippet(nav_base, nav_manual)}
 <script>{WIDGET_JS}</script>
 </body>
 </html>
@@ -660,7 +784,11 @@ def convert_file(md_path: Path, out_html: Path, root: Path, args, single_file: b
         sections.append(["引用文档", [("raw", f'<ul class="refs">{lis}</ul>')]])
 
     CTX.prompt_idx = 0  # 预渲染已消耗一遍 plan，正式渲染重新计数
-    out_html.write_text(build_index(title, intro_blocks, sections, args), encoding="utf-8")
+    nav_base = "" if single_file else "../" * len(CTX.cur_dir.parts)
+    out_html.write_text(
+        build_index(title, intro_blocks, sections, args, nav_base, CTX.nav_manual),
+        encoding="utf-8",
+    )
 
     # 单文件模式：把引用到的本地资源复制进输出目录（镜像相对结构）
     for a in sorted(CTX.assets):
@@ -696,16 +824,21 @@ def main():
     in_path = Path(args.input)
     out = Path(args.output)
     out.mkdir(parents=True, exist_ok=True)
+    CTX.nav_manual = (out / "nav.manual.js").exists()
 
     if not in_path.is_dir():
         root = in_path.parent
         title, intro_text, sections = convert_file(
             in_path, out / "index.html", root, args, single_file=True
         )
+        write_nav_js(out, [{"type": "doc", "name": title, "path": "index.html"}])
         if not args.no_start:
             (out / "start.html").write_text(
-                build_start(title, intro_text, sections, args), encoding="utf-8"
+                build_start(title, intro_text, sections, args, "", CTX.nav_manual),
+                encoding="utf-8",
             )
+        if CTX.nav_manual:
+            print("提示：检测到 nav.manual.js，侧边目录以手动排序为准（nav.js 仅作最新结构参考）")
         return 0
 
     # 目录模式：递归转换所有 md，静态资源镜像复制，相对路径在输出中原样成立
@@ -741,20 +874,25 @@ def main():
         shutil.copy2(f, dest)
 
     start_data = None
+    nav_entries = {}
     for mdf in md_files:
         rel = mdf.relative_to(root)
         out_html = out / rel.parent / (rel.stem + ".html")
         out_html.parent.mkdir(parents=True, exist_ok=True)
         data = convert_file(mdf, out_html, root, args, single_file=False)
+        nav_entries[rel] = data[0]
         if rel == Path("index.md"):
             start_data = data
+    write_nav_js(out, build_nav_tree(nav_entries))
     if start_data and not args.no_start:
         CTX.cur_dir = Path(".")
         (out / "start.html").write_text(
-            build_start(start_data[0], start_data[1], start_data[2], args),
+            build_start(start_data[0], start_data[1], start_data[2], args, "", CTX.nav_manual),
             encoding="utf-8",
         )
         print(f"OK: {out / 'start.html'}")
+    if CTX.nav_manual:
+        print("提示：检测到 nav.manual.js，侧边目录以手动排序为准（nav.js 仅作最新结构参考）")
     return 0
 
 
