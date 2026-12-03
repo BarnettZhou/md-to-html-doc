@@ -484,13 +484,14 @@ hr{border:none;border-top:1px solid var(--line);margin:18px 0}
 .fab:hover{color:var(--accent);border-color:var(--accent)}
 #toTop{opacity:0;pointer-events:none;transform:translateY(8px)}
 #toTop.show{opacity:1;pointer-events:auto;transform:none}
-.nav-toggle{position:fixed;left:18px;top:18px;z-index:61;width:42px;height:42px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink-2);font-size:17px;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow);transition:color .15s,border-color .15s}
+.nav-toggle{position:fixed;left:18px;top:18px;z-index:61;width:42px;height:42px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink-2);font-size:17px;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow);transition:color .15s,border-color .15s,opacity .2s}
 .nav-toggle:hover{color:var(--accent);border-color:var(--accent)}
+.nav-toggle.hide{opacity:0;pointer-events:none}
 .site-nav-mask{position:fixed;inset:0;background:rgba(15,18,25,.28);opacity:0;pointer-events:none;transition:opacity .25s;z-index:58}
 .site-nav-mask.show{opacity:1;pointer-events:auto}
 .site-nav{position:fixed;left:0;top:0;bottom:0;width:272px;max-width:85vw;background:var(--card);border-right:1px solid var(--line);z-index:59;transform:translateX(-105%);transition:transform .25s ease;display:flex;flex-direction:column}
 .site-nav.open{transform:none;box-shadow:0 0 32px rgba(0,0,0,.14)}
-.site-nav-head{padding:16px 20px 12px 68px;font-size:14px;font-weight:600;color:var(--ink);border-bottom:1px solid var(--line)}
+.site-nav-head{padding:16px 20px 12px;font-size:14px;font-weight:600;color:var(--ink);border-bottom:1px solid var(--line)}
 .site-nav-body{flex:1;overflow-y:auto;padding:10px 12px 24px}
 .site-nav ul{list-style:none;padding-left:0;margin:0}
 .site-nav ul ul{padding-left:14px;margin-left:8px;border-left:1px solid var(--line)}
@@ -557,7 +558,7 @@ var toggle=document.getElementById('navToggle');
 var aside=document.getElementById('siteNav');
 var mask=document.getElementById('navMask');
 if(!toggle||!aside||!mask)return;
-function setOpen(o){aside.classList.toggle('open',o);mask.classList.toggle('show',o);toggle.setAttribute('aria-expanded',o?'true':'false')}
+function setOpen(o){aside.classList.toggle('open',o);mask.classList.toggle('show',o);toggle.classList.toggle('hide',o);toggle.setAttribute('aria-expanded',o?'true':'false')}
 toggle.addEventListener('click',function(){setOpen(!aside.classList.contains('open'))});
 mask.addEventListener('click',function(){setOpen(false)});
 document.addEventListener('keydown',function(e){if(e.key==='Escape')setOpen(false)});
