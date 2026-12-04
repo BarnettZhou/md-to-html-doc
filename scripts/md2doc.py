@@ -434,7 +434,8 @@ main{grid-column:2;min-width:0}
 .badge.primary{background:var(--accent);color:#fff;font-weight:600}
 .badge.plain{background:var(--card);color:var(--ink-2);border:1px solid var(--line)}
 h1.doc-title{font-size:34px;font-weight:700;letter-spacing:1px;margin-bottom:18px}
-.doc-intro{color:var(--ink-2);max-width:760px;margin-bottom:18px}
+.doc-intro{color:var(--ink-2);margin-bottom:18px}
+.doc-intro p{max-width:760px}
 .doc-intro strong{color:var(--ink)}
 .doc-meta{color:var(--ink-3);font-size:13.5px;display:flex;gap:28px;flex-wrap:wrap;padding-bottom:28px;border-bottom:1px solid var(--line)}
 section{margin-top:56px}
